@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional
 from uuid import UUID
 from enum import Enum
@@ -19,3 +19,4 @@ class BookCreate(BookBase):
 
 class BookResponse(BookBase):
     id: UUID
+    model_config = ConfigDict(from_attributes=True)

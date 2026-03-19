@@ -1,10 +1,17 @@
 from fastapi import FastAPI
+from contextlib import asynccontextmanager
 from api.endpoints import router
+from models.database import engine, Base
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    yield
 
 app = FastAPI(
-    title="Library API",
-    description="API для управління бібліотекою книг",
-    version="1.0.0"
+    title="Library API with DB and Pagination",
+    lifespan=lifespan
 )
 
 app.include_router(router)

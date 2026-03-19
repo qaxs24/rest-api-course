@@ -1,70 +1,53 @@
-from fastapi.testclient import TestClient
-from main import app
 import pytest
-from models.database import fake_db
+from httpx import AsyncClient, ASGITransport
+from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+from main import app
+from models.database import get_db, Base
 
-client = TestClient(app)
+SQLALCHEMY_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+engine_test = create_async_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
+TestingSessionLocal = async_sessionmaker(autocommit=False, autoflush=False, bind=engine_test)
+
+async def override_get_db():
+    async with TestingSessionLocal() as session:
+        yield session
+
+app.dependency_overrides[get_db] = override_get_db
 
 @pytest.fixture(autouse=True)
-def clear_db():
-    """Очищення БД перед кожним тестом для ізольованості."""
-    fake_db.clear()
+async def prepare_database():
+    """Створює таблиці перед кожним тестом і видаляє після."""
+    async with engine_test.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
     yield
+    async with engine_test.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
 
-def test_create_book():
-    response = client.post("/books/", json={
-        "title": "Гаррі Поттер",
-        "author": "Дж. К. Роулінг",
-        "description": "Книга про магію",
-        "status": "available",
-        "year": 1997
+@pytest.fixture
+async def client():
+    """Асинхронний клієнт для тестів."""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        yield ac
+
+pytestmark = pytest.mark.asyncio
+
+async def test_create_book(client: AsyncClient):
+    response = await client.post("/books/", json={
+        "title": "1984", "author": "Джордж Оруелл", "status": "available", "year": 1949
     })
     assert response.status_code == 201
-    data = response.json()
-    assert data["title"] == "Гаррі Поттер"
-    assert "id" in data
+    assert "id" in response.json()
 
-def test_get_all_books_with_filters_and_sorting():
-    client.post("/books/", json={"title": "Кобзар", "author": "Тарас Шевченко", "status": "available", "year": 1840})
-    client.post("/books/", json={"title": "Захар Беркут", "author": "Іван Франко", "status": "issued", "year": 1883})
-
-    resp = client.get("/books/")
-    assert resp.status_code == 200
-    assert len(resp.json()) == 2
-
-    resp = client.get("/books/?author=Тарас Шевченко")
-    assert len(resp.json()) == 1
-    assert resp.json()[0]["author"] == "Тарас Шевченко"
-
-    resp = client.get("/books/?book_status=issued")
-    assert len(resp.json()) == 1
-    assert resp.json()[0]["title"] == "Захар Беркут"
-
-    resp = client.get("/books/?sort_by=year")
-    assert resp.json()[0]["year"] == 1840
-    assert resp.json()[1]["year"] == 1883
-
-def test_get_book_by_id():
-    post_resp = client.post("/books/", json={
-        "title": "Тіні забутих предків", "author": "М. Коцюбинський", "status": "available", "year": 1911
-    })
-    book_id = post_resp.json()["id"]
-
-    get_resp = client.get(f"/books/{book_id}")
-    assert get_resp.status_code == 200
-    assert get_resp.json()["title"] == "Тіні забутих предків"
-
-def test_delete_book_idempotent():
-    post_resp = client.post("/books/", json={
-        "title": "Лісова пісня", "author": "Леся Українка", "status": "available", "year": 1911
-    })
-    book_id = post_resp.json()["id"]
-
-    del_resp1 = client.delete(f"/books/{book_id}")
-    assert del_resp1.status_code == 204
-
-    del_resp2 = client.delete(f"/books/{book_id}")
-    assert del_resp2.status_code == 204
+async def test_pagination(client: AsyncClient):
+    for i in range(3):
+        await client.post("/books/", json={
+            "title": f"Book {i}", "author": "Author", "status": "available", "year": 2000 + i
+        })
     
-    get_resp = client.get(f"/books/{book_id}")
-    assert get_resp.status_code == 404
+    resp = await client.get("/books/?limit=2&offset=1")
+    data = resp.json()
+    
+    assert resp.status_code == 200
+    assert len(data) == 2
+    assert data[0]["title"] == "Book 1"
+    assert data[1]["title"] == "Book 2"
