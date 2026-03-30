@@ -3,7 +3,7 @@ from typing import List, Optional
 from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from schemas.book import BookCreate, BookResponse, BookStatus
+from schemas.book import BookCreate, BookResponse, BookStatus, PaginatedBookResponse
 from services.book_service import BookService
 from models.database import get_db
 
@@ -12,17 +12,17 @@ router = APIRouter(prefix="/books", tags=["Books"])
 def get_book_service(db: AsyncSession = Depends(get_db)) -> BookService:
     return BookService(db)
 
-@router.get("/", response_model=List[BookResponse], status_code=status.HTTP_200_OK)
+@router.get("/", response_model=PaginatedBookResponse, status_code=status.HTTP_200_OK)
 async def get_books(
     limit: int = Query(10, ge=1, le=100, description="Кількість записів (Limit)"),
-    offset: int = Query(0, ge=0, description="Пропуск записів (Offset)"),
+    cursor: Optional[UUID] = Query(None, description="Курсор (ID останньої книги)"),
     book_status: Optional[BookStatus] = Query(None, description="Фільтр по статусу"),
     author: Optional[str] = Query(None, description="Фільтр по автору"),
     sort_by: Optional[str] = Query(None, description="Сортування: 'title' або 'year'"),
     service: BookService = Depends(get_book_service)
 ):
-    """Отримання списку книг з пагінацією Limit-Offset."""
-    return await service.get_all_books(limit, offset, book_status, author, sort_by)
+    """Отримання списку книг з Cursor пагінацією."""
+    return await service.get_all_books(limit, cursor, book_status, author, sort_by)
 
 @router.get("/{book_id}", response_model=BookResponse, status_code=status.HTTP_200_OK)
 async def get_book(book_id: UUID, service: BookService = Depends(get_book_service)):

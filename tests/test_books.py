@@ -38,16 +38,28 @@ async def test_create_book(client: AsyncClient):
     assert response.status_code == 201
     assert "id" in response.json()
 
-async def test_pagination(client: AsyncClient):
+async def test_cursor_pagination(client: AsyncClient):
     for i in range(3):
         await client.post("/books/", json={
             "title": f"Book {i}", "author": "Author", "status": "available", "year": 2000 + i
         })
     
-    resp = await client.get("/books/?limit=2&offset=1")
-    data = resp.json()
+    resp1 = await client.get("/books/?limit=2&sort_by=year")
+    data1 = resp1.json()
     
-    assert resp.status_code == 200
-    assert len(data) == 2
-    assert data[0]["title"] == "Book 1"
-    assert data[1]["title"] == "Book 2"
+    assert resp1.status_code == 200
+    assert len(data1["items"]) == 2
+    assert data1["items"][0]["year"] == 2000
+    assert data1["items"][1]["year"] == 2001
+    
+    next_cursor = data1["next_cursor"]
+    assert next_cursor is not None
+    
+    resp2 = await client.get(f"/books/?limit=2&cursor={next_cursor}&sort_by=year")
+    data2 = resp2.json()
+    
+    assert resp2.status_code == 200
+    assert len(data2["items"]) == 1
+    assert data2["items"][0]["year"] == 2002
+    
+    assert data2["next_cursor"] is None

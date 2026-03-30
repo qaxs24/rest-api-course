@@ -1,7 +1,8 @@
 from pydantic import BaseModel, Field, ConfigDict
-from typing import Optional
+from typing import Optional, List
 from uuid import UUID
 from enum import Enum
+
 
 class BookStatus(str, Enum):
     AVAILABLE = "available"
@@ -20,3 +21,7 @@ class BookCreate(BookBase):
 class BookResponse(BookBase):
     id: UUID
     model_config = ConfigDict(from_attributes=True)
+
+class PaginatedBookResponse(BaseModel):
+    items: List[BookResponse]
+    next_cursor: Optional[UUID] = None

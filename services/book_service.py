@@ -12,12 +12,16 @@ class BookService:
     async def get_all_books(
         self, 
         limit: int,
-        offset: int,
+        cursor: Optional[UUID] = None,
         status_filter: Optional[BookStatus] = None, 
         author: Optional[str] = None,
         sort_by: Optional[str] = None
-    ) -> Sequence[dict]:
-        return await self.repo.get_all(limit, offset, status_filter, author, sort_by)
+    ) -> dict:
+        books, next_cursor = await self.repo.get_all(limit, cursor, status_filter, author, sort_by)
+        return {
+            "items": books,
+            "next_cursor": next_cursor
+        }
 
     async def get_book_by_id(self, book_id: UUID) -> dict:
         book = await self.repo.get_by_id(book_id)
@@ -30,3 +34,5 @@ class BookService:
 
     async def delete_book(self, book_id: UUID) -> None:
         await self.repo.delete(book_id)
+
+        
