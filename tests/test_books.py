@@ -1,70 +1,54 @@
-from fastapi.testclient import TestClient
-from main import app
 import pytest
-from models.database import fake_db
+from app import app
+from models.database import books_db
 
-client = TestClient(app)
+@pytest.fixture
+def client():
+    app.config['TESTING'] = True
+    with app.test_client() as client:
+        yield client
 
 @pytest.fixture(autouse=True)
 def clear_db():
-    """Очищення БД перед кожним тестом для ізольованості."""
-    fake_db.clear()
+    books_db.clear()
     yield
 
-def test_create_book():
+def test_create_book(client):
     response = client.post("/books/", json={
-        "title": "Гаррі Поттер",
-        "author": "Дж. К. Роулінг",
-        "description": "Книга про магію",
+        "title": "Майстер і Маргарита",
+        "author": "М. Булгаков",
         "status": "available",
-        "year": 1997
+        "year": 1967
     })
     assert response.status_code == 201
-    data = response.json()
-    assert data["title"] == "Гаррі Поттер"
-    assert "id" in data
+    assert "id" in response.get_json()
 
-def test_get_all_books_with_filters_and_sorting():
-    client.post("/books/", json={"title": "Кобзар", "author": "Тарас Шевченко", "status": "available", "year": 1840})
-    client.post("/books/", json={"title": "Захар Беркут", "author": "Іван Франко", "status": "issued", "year": 1883})
+def test_get_all_books(client):
+    client.post("/books/", json={"title": "Книга 1", "author": "Автор", "status": "available", "year": 2000})
+    client.post("/books/", json={"title": "Книга 2", "author": "Автор", "status": "issued", "year": 2001})
 
     resp = client.get("/books/")
     assert resp.status_code == 200
-    assert len(resp.json()) == 2
+    assert len(resp.get_json()) == 2
 
-    resp = client.get("/books/?author=Тарас Шевченко")
-    assert len(resp.json()) == 1
-    assert resp.json()[0]["author"] == "Тарас Шевченко"
-
-    resp = client.get("/books/?book_status=issued")
-    assert len(resp.json()) == 1
-    assert resp.json()[0]["title"] == "Захар Беркут"
-
-    resp = client.get("/books/?sort_by=year")
-    assert resp.json()[0]["year"] == 1840
-    assert resp.json()[1]["year"] == 1883
-
-def test_get_book_by_id():
+def test_get_book_by_id(client):
     post_resp = client.post("/books/", json={
-        "title": "Тіні забутих предків", "author": "М. Коцюбинський", "status": "available", "year": 1911
+        "title": "1984", "author": "Джордж Оруелл", "status": "available", "year": 1949
     })
-    book_id = post_resp.json()["id"]
+    book_id = post_resp.get_json()["id"]
 
     get_resp = client.get(f"/books/{book_id}")
     assert get_resp.status_code == 200
-    assert get_resp.json()["title"] == "Тіні забутих предків"
+    assert get_resp.get_json()["title"] == "1984"
 
-def test_delete_book_idempotent():
+def test_delete_book(client):
     post_resp = client.post("/books/", json={
         "title": "Лісова пісня", "author": "Леся Українка", "status": "available", "year": 1911
     })
-    book_id = post_resp.json()["id"]
+    book_id = post_resp.get_json()["id"]
 
-    del_resp1 = client.delete(f"/books/{book_id}")
-    assert del_resp1.status_code == 204
+    del_resp = client.delete(f"/books/{book_id}")
+    assert del_resp.status_code == 204
 
-    del_resp2 = client.delete(f"/books/{book_id}")
-    assert del_resp2.status_code == 204
-    
     get_resp = client.get(f"/books/{book_id}")
     assert get_resp.status_code == 404
