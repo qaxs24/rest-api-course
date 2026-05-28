@@ -3,8 +3,8 @@ from models.database import books_db
 import uuid
 
 post_parser = reqparse.RequestParser()
-post_parser.add_argument('title', type=str, required=True, help="Назва обов'язкова")
-post_parser.add_argument('author', type=str, required=True, help="Автор обов'язковий")
+post_parser.add_argument('title', type=str, required=True)
+post_parser.add_argument('author', type=str, required=True)
 post_parser.add_argument('description', type=str)
 post_parser.add_argument('status', type=str, required=True, choices=('available', 'issued'))
 post_parser.add_argument('year', type=int, required=True)
@@ -36,6 +36,10 @@ class BookListResource(Resource):
         responses:
           200:
             description: Список книг
+            schema:
+              type: array
+              items:
+                $ref: '#/definitions/BookResponse'
         """
         args = get_parser.parse_args()
         result = books_db.copy()
@@ -61,28 +65,14 @@ class BookListResource(Resource):
         parameters:
           - in: body
             name: body
+            required: true
             schema:
-              type: object
-              required:
-                - title
-                - author
-                - status
-                - year
-              properties:
-                title:
-                  type: string
-                author:
-                  type: string
-                description:
-                  type: string
-                status:
-                  type: string
-                  enum: [available, issued]
-                year:
-                  type: integer
+              $ref: '#/definitions/BookCreate'
         responses:
           201:
             description: Книгу створено
+            schema:
+              $ref: '#/definitions/BookResponse'
         """
         args = post_parser.parse_args()
         book = {
@@ -112,6 +102,8 @@ class BookResource(Resource):
         responses:
           200:
             description: Знайдена книга
+            schema:
+              $ref: '#/definitions/BookResponse'
           404:
             description: Книгу не знайдено
         """
