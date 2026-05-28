@@ -40,3 +40,15 @@ async def get_current_user(
     if user is None:
         raise credentials_exception
     return user
+
+async def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security), 
+    db: AsyncSession = Depends(get_db)
+):
+    """Повертає користувача, якщо токен є і він валідний. Інакше - None (анонім)."""
+    if not credentials:
+        return None
+    try:
+        return await get_current_user(credentials, db)
+    except HTTPException:
+        return None
