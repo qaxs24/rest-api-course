@@ -1,8 +1,10 @@
 from pydantic import BaseModel, Field, ConfigDict
+from pydantic.functional_validators import BeforeValidator
 from typing import Optional, List
-from uuid import UUID
+from typing_extensions import Annotated
 from enum import Enum
 
+PyObjectId = Annotated[str, BeforeValidator(str)]
 
 class BookStatus(str, Enum):
     AVAILABLE = "available"
@@ -19,9 +21,6 @@ class BookCreate(BookBase):
     pass
 
 class BookResponse(BookBase):
-    id: UUID
-    model_config = ConfigDict(from_attributes=True)
+    id: PyObjectId = Field(alias="_id")
 
-class PaginatedBookResponse(BaseModel):
-    items: List[BookResponse]
-    next_cursor: Optional[UUID] = None
+    model_config = ConfigDict(populate_by_name=True)
