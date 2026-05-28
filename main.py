@@ -1,7 +1,9 @@
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
-from api.endpoints import router
+from api.endpoints import router as books_router
+from api.auth import router as auth_router
 from models.database import engine, Base
+import models.user
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -9,12 +11,10 @@ async def lifespan(app: FastAPI):
         await conn.run_sync(Base.metadata.create_all)
     yield
 
-app = FastAPI(
-    title="Library API with DB and Pagination",
-    lifespan=lifespan
-)
+app = FastAPI(title="Library API Secure", lifespan=lifespan)
 
-app.include_router(router)
+app.include_router(auth_router)
+app.include_router(books_router)
 
 if __name__ == "__main__":
     import uvicorn

@@ -24,27 +24,71 @@ async def prepare_database():
         await conn.run_sync(Base.metadata.drop_all)
 
 @pytest.fixture
-async def client():
-    """Асинхронний клієнт для тестів."""
+async def unauth_client():
+    """Асинхронний клієнт БЕЗ токена."""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
 
+@pytest.fixture
+async def auth_client(unauth_client: AsyncClient):
+    """Асинхронний клієнт З ВАЛІДНИМ JWT токеном."""
+    await unauth_client.post("/auth/register", json={
+        "username": "test_user", "password": "secure_password"
+    })
+    
+    resp = await unauth_client.post("/auth/login", data={
+        "username": "test_user", "password": "secure_password"
+    })
+    token = resp.json()["access_token"]
+    
+    unauth_client.headers = {"Authorization": f"Bearer {token}"}
+    yield unauth_client
+
 pytestmark = pytest.mark.asyncio
 
-async def test_create_book(client: AsyncClient):
-    response = await client.post("/books/", json={
+async def test_unauthorized_access(unauth_client: AsyncClient):
+    """Перевіряємо, що без токена API віддає 401 Unauthorized"""
+    response = await unauth_client.get("/books/")
+    assert response.status_code == 401
+
+async def test_auth_flow(unauth_client: AsyncClient):
+    """Перевірка реєстрації, логіну та роботи Refresh Token"""
+    reg_resp = await unauth_client.post("/auth/register", json={
+        "username": "admin", "password": "123"
+    })
+    assert reg_resp.status_code == 201
+
+    login_resp = await unauth_client.post("/auth/login", data={
+        "username": "admin", "password": "123"
+    })
+    assert login_resp.status_code == 200
+    tokens = login_resp.json()
+    assert "access_token" in tokens
+    assert "refresh_token" in tokens
+
+    refresh_resp = await unauth_client.post("/auth/refresh", json={
+        "refresh_token": tokens["refresh_token"]
+    })
+    assert refresh_resp.status_code == 200
+    assert "access_token" in refresh_resp.json()
+
+
+async def test_create_book(auth_client: AsyncClient):
+    """Створення книги з валідним токеном"""
+    response = await auth_client.post("/books/", json={
         "title": "1984", "author": "Джордж Оруелл", "status": "available", "year": 1949
     })
     assert response.status_code == 201
     assert "id" in response.json()
 
-async def test_pagination(client: AsyncClient):
+async def test_pagination(auth_client: AsyncClient):
+    """Отримання книг з пагінацією та токеном"""
     for i in range(3):
-        await client.post("/books/", json={
+        await auth_client.post("/books/", json={
             "title": f"Book {i}", "author": "Author", "status": "available", "year": 2000 + i
         })
     
-    resp = await client.get("/books/?limit=2&offset=1")
+    resp = await auth_client.get("/books/?limit=2&offset=1")
     data = resp.json()
     
     assert resp.status_code == 200
